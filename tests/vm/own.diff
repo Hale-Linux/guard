@@ -1,0 +1,13 @@
+41c41
+<     def __init__(self, kernel, initrd, work, gpu="virtio", size=(1920, 1080), append="", memory=1024, cpus=2, extra=()):
+---
+>     def __init__(self, kernel, initrd, work, gpu="virtio", size=(1920, 1080), append="", memory=1024, cpus=2, extra=(), accel="tcg,thread=multi"):
+52c52
+<             "qemu-system-x86_64", "-machine", "q35", "-accel", "tcg,thread=multi", "-cpu", "max", "-smp", str(cpus),
+---
+>             "qemu-system-x86_64", "-machine", "q35", "-accel", accel, "-cpu", "max", "-smp", str(cpus),
+127c127,128
+<         self.shell.sendall(command.replace("\n", " ").encode() + b"\n")
+---
+>         # The end is only found at the beginning of a line, and not everything that prints ends one.
+>         self.shell.sendall(command.replace("\n", " ").encode() + b"; (c=$?; echo; exit $c)\n")

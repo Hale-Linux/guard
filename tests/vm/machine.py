@@ -122,7 +122,7 @@ class Machine:
     def shell_ready(self, seconds=180):
         self._hear(b"shell: ready", seconds)
 
-    def run(self, command, seconds=30, check=True):
+    def run(self, command, seconds=120, check=True):
         """Runs one line in the machine's shell and returns what it printed."""
         # The end is only found at the beginning of a line, and not everything that prints ends one.
         self.shell.sendall(command.replace("\n", " ").encode() + b"; (c=$?; echo; exit $c)\n")

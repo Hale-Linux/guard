@@ -16,7 +16,7 @@ LIBRARIES = ("usr/lib64", "usr/lib64/systemd", "usr/lib")
 INIT = """#!/usr/bin/bash
 export PATH=/usr/bin:/usr/sbin HOME=/root LANG=C.UTF-8
 mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t tmpfs run /run
-mkdir -p /dev/pts /run/hale; mount -t devpts pts /dev/pts
+mkdir -p /dev/pts /run/hale /run/user; mount -t devpts pts /dev/pts
 exec </dev/ttyS0 >/dev/ttyS0 2>&1
 while read -r m; do insmod "$m" || echo "module $m failed"; done </modules
 if [ -d /etc/selinux/targeted ]; then
@@ -145,7 +145,8 @@ class Pack:
                 to = os.readlink(path)
                 self.files[name] = (stat.S_IFLNK | 0o777, os.fsencode(to))
                 target = to.lstrip("/") if to.startswith("/") else os.path.normpath(Path(name).parent / to)
-                self.add(str(target))
+                if to != "/dev/null":  # a unit that is switched off
+                    self.add(str(target))
             elif path.is_dir():
                 self.files[name] = (stat.S_IFDIR | 0o755, b"")
                 self.add(*(f"{name}/{child}" for child in sorted(os.listdir(path))))
@@ -265,8 +266,11 @@ class Pack:
     def folder(self, source, name=""):
         """Everything in a folder outside of the tree, such as the DESTDIR of a make install."""
         for path in sorted(Path(source).rglob("*")):
-            if path.is_file():
-                self.outside(path, str(Path(name) / path.relative_to(source)), stat.S_IMODE(path.stat().st_mode))
+            to = str(Path(name) / path.relative_to(source))
+            if path.is_symlink():
+                self.link(to, os.readlink(path))
+            elif path.is_file():
+                self.outside(path, to, stat.S_IMODE(path.stat().st_mode))
 
     def write(self, target, test=""):
         """Writes the archive. `test` is the shell script that runs once the devices are there."""

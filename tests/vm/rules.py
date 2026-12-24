@@ -33,6 +33,7 @@ memory() { grep -E 'VmHWM|VmRSS|RssAnon' /proc/$G1/status; }
 """
 
 TEST = r"""
+while sleep .4; do echo 2 >/proc/sys/vm/drop_caches; done &
 echo "active: $(cat /sys/kernel/security/lsm)"
 echo "== without a guard"; inside; inside -as 1000
 echo "== watching"; guard; state; memory

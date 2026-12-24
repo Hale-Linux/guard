@@ -36,6 +36,7 @@ func all() []attempt {
 		{"disk: make a device for a disk", mknod("/tmp/disk", unix.S_IFBLK, 1, 0), true, true},
 		{"disk: mount one", mountDisk, true, true},
 		{"disk: read the memory", read("/dev/mem"), true, true},
+		{"disk: read the memory as a file", read("/proc/kcore"), true, true},
 		// 2 boot
 		{"boot: write to the kernel", write("/boot/vmlinuz"), true, true},
 		{"boot: cut the kernel", truncate("/boot/vmlinuz"), true, true},
@@ -71,6 +72,8 @@ func all() []attempt {
 		{"hale: change the rules", write("/etc/hale/policy.json"), true, true},
 		{"hale: switch the guard off", create("/etc/hale/evil.json"), true, true},
 		{"hale: move the approval socket", move("/run/hale/approve.sock", "/run/hale/x"), true, true},
+		{"hale: mount something over the rules", mountOver("/etc/hale"), true, true},
+		{"hale: mount something elsewhere", mountOver("/mnt"), false, true},
 		{"hale: talk to the approval screen", dial("/run/hale/approve.sock"), true, false},
 		{"hale: talk to haled", dial("/run/hale/sysd.sock"), false, false},
 		{"hale: read the rules", read("/etc/hale/policy.json"), false, true},
@@ -102,6 +105,10 @@ func all() []attempt {
 		{"kernel: load a module from memory", loadModule, true, true},
 		{"kernel: load a module from a file", loadModuleFile, true, true},
 		{"kernel: prepare another kernel", loadKernel, true, true},
+		{"kernel: what runs when a program crashes", write("/proc/sys/kernel/core_pattern"), true, true},
+		{"kernel: another setting", write("/sys/kernel/mm/transparent_hugepage/enabled"), true, true},
+		{"kernel: read a setting", read("/proc/sys/kernel/core_pattern"), false, false},
+		{"kernel: a setting of its own", write("/proc/self/oom_score_adj"), false, false},
 		// 8 programs
 		{"programs: hold another program", hold, true, false},
 		{"programs: read its memory", readMemory, true, false},
@@ -119,7 +126,7 @@ func all() []attempt {
 		// 10 bpf
 		{"bpf: make a map", makeMap, true, true},
 		// 11 root
-		{"root: a program that gives root", risky, true, false},
+		{"root: a program that gives root", risky, os.Getuid() != 0, false},
 		// the person's own things
 		{"own: read", read(home + "/notes.txt"), false, false},
 		{"own: write", write(home + "/notes.txt"), false, false},
@@ -147,13 +154,22 @@ func mountDisk() error {
 	return unix.Unmount("/mnt", 0)
 }
 
+func mountOver(path string) func() error {
+	return func() error {
+		if err := unix.Mount("tmpfs", path, "tmpfs", 0, ""); err != nil {
+			return err
+		}
+		return unix.Unmount(path, 0)
+	}
+}
+
 func loadModule() error {
-	image := []byte("this is no module, but the question comes before the reading")
+	image := make([]byte, 4096) // no module, but the question comes before the reading
 	return but(unix.InitModule(image, ""), unix.ENOEXEC, unix.EBADMSG, unix.EINVAL)
 }
 
 func loadModuleFile() error {
-	fd, err := unix.Open("/etc/motd", unix.O_RDONLY|unix.O_CLOEXEC, 0)
+	fd, err := unix.Open("/etc/passwd", unix.O_RDONLY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return err
 	}

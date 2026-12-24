@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strconv"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -138,9 +139,7 @@ func handle(path string, forget bool) error {
 		return fmt.Errorf("its number: %w", err)
 	}
 	if forget {
-		if err := os.WriteFile("/proc/sys/vm/drop_caches", []byte("2"), 0); err != nil {
-			fmt.Println("attempts: the names stay known:", err)
-		}
+		time.Sleep(2 * time.Second) // the test machine makes the kernel forget names all the time
 	}
 	dir, err := unix.Open("/boot", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {

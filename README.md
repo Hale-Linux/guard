@@ -109,3 +109,7 @@ can only watch; Fedora has it switched on.
 
 The programs in `internal/kernel/bpf` are loaded under the GPL: the kernel gives the functions they need to
 no others.
+
+## Licence
+
+GPL-3.0-or-later, see `LICENSE`.

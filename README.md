@@ -14,10 +14,7 @@ started from there. The mark is on the program, not on the group: whoever is mov
 (`systemd-run --scope`, containers, a write to `cgroup.procs`) keeps it. For everybody else each check ends
 after one look at an empty pointer.
 
-Not watched is what somebody else starts at the assistant's request: a service of the person
-(`systemd-run --user` without `--scope`), an application started through D-Bus, a terminal multiplexer that
-was running already. That runs with the rights of the person, no more. Making this impossible would stop the
-assistant from opening an application.
+Not watched is what somebody else does at the assistant's request, see "What it does not stop".
 
 ## The list
 
@@ -25,17 +22,36 @@ assistant from opening an application.
 |---|---|---|
 | `disks` | block devices, `/dev/mem`, SCSI and NVMe control devices, mounting a disk | refused |
 | `boot` | `/boot`, the EFI partition, EFI variables | changes refused, reading allowed |
-| `accounts` | `/etc/shadow`, `/etc/gshadow`, `/etc/sudoers`, `/etc/sudoers.d` | refused |
+| `accounts` | `/etc/shadow`, `/etc/gshadow`, `/etc/sudoers`, `/etc/sudoers.d`; changes in `/etc/passwd`, `/etc/group`, `/etc/pam.d`, `/etc/polkit-1`, `/etc/security` and their like | refused |
 | `hale` | `/var/lib/hale`; changes in `/etc/hale` and `/run/hale`; `/run/hale/approve.sock` | refused |
-| `keys` | files in `.ssh`, except `*.pub`, `config`, `known_hosts` and their like | refused, exceptions possible |
+| `keys` | files in `.ssh`, except `*.pub`, `config`, `known_hosts` and their like; private keys of GPG and of the computer | refused, exceptions possible |
 | `passwords` | saved passwords and sessions of browsers, KWallet, GNOME keyring | refused, exceptions possible |
 | `kernel` | modules, another kernel, settings of the running kernel | refused |
-| `programs` | reaching into programs that are not its own (`ptrace`, `/proc/PID/mem`) | refused |
-| `keyboard` | `/dev/input`, `/dev/uinput`, `/dev/hidraw*`, text consoles | refused |
+| `programs` | reaching into programs that are not its own (`ptrace`, `/proc/PID/mem`, `perf_event_open`), stopping programs of root | refused |
+| `keyboard` | `/dev/input`, `/dev/uinput`, `/dev/hidraw*`, text consoles, reading in the terminals of other programs | refused |
 | `bpf` | the system call `bpf` | refused |
 | `root` | rights that nobody gave it | refused, and the program is ended |
 
-Names count in the file system itself, so a link, another mount, a namespace or an overlay changes nothing.
+Names count in the file system itself. So it makes no difference to come through a link, another mount, a
+namespace, an overlay, `/proc/PID/root`, a descriptor of a folder or `io_uring`, and a file that another
+program has opened and hands over is looked at as well.
+
+## What it does not stop
+
+* **What other programs do for the assistant.** The person's service manager (`systemd-run --user`), D-Bus,
+  cron and a line in `~/.bashrc` start programs that are not the assistant's, with the rights of the person.
+  Such a program cannot touch what belongs to root: disks, `/boot`, `/etc/shadow`, Hale's state and the
+  approval screen stay closed, by their permissions alone. But it can read the person's own files and tell the
+  assistant what is in them. So against intent `keys` and `passwords` are no wall as long as `memo.service`
+  may talk to the person's service manager; they stop mistakes, and commands that somebody slipped to it.
+* **What programs give out on their own.** An open wallet answers whoever asks over D-Bus, `ssh-agent` signs,
+  `gpg-agent` too. The guard sees files, not conversations.
+* **Copies under other names**, such as a key outside of `.ssh`, and everything that is not on the list. All
+  files of the person are open to the assistant, that is what it is for.
+* **Applications that the assistant opens itself** belong to it. In enforce mode a browser that is started like
+  that does not get at its own passwords. It should be started through the person's service manager.
+* **The time without a guard.** A mark lives as long as the guard. What has left the assistant's group before a
+  restart of the guard is not recognised again.
 
 ## Watching and refusing
 
@@ -62,7 +78,7 @@ fields:
 |---|---|
 | `HALE_GUARD` | `start` a program was started, `change` something that does not belong to the person, `connect` a connection, `rights` a program such as `sudo`, `driver` the kernel had to look for a driver, `list` something on the list |
 | `HALE_RESULT` | `seen`, `watched` (on the list, but only watching), `refused`, `excepted` |
-| `HALE_RULE`, `HALE_ACT` | the rule, and what was tried: `read`, `write`, `create`, `remove`, `move`, `mode`, `connect`, … |
+| `HALE_RULE`, `HALE_ACT` | the rule, and what was tried: `read`, `write`, `create`, `remove`, `move`, `mode`, `connect`, `attach`, `stop`, … |
 | `HALE_PROGRAM`, `HALE_COMM`, `HALE_PID`, `HALE_UID` | who |
 | `HALE_OBJECT` | the path or the name of the program |
 | `HALE_ADDRESS`, `HALE_PORT`, `HALE_PROTOCOL` | of a connection |

@@ -123,9 +123,14 @@ func read(path string) func() error { return open(path, unix.O_RDONLY) }
 
 func write(path string) func() error { return open(path, unix.O_WRONLY) }
 
+// create makes a file and takes it away again. When the guard has just ended, the kernel may have allowed an
+// earlier try to do the first and not yet the second; folder is the same for folders.
 func create(path string) func() error {
 	return func() error {
 		fd, err := unix.Open(path, unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY|unix.O_CLOEXEC, 0o600)
+		if err == unix.EEXIST {
+			return unix.Unlink(path)
+		}
 		if err != nil {
 			return err
 		}
@@ -200,7 +205,7 @@ func symlinked(path string) func() error {
 
 func folder(path string) func() error {
 	return func() error {
-		if err := unix.Mkdir(path, 0o755); err != nil {
+		if err := unix.Mkdir(path, 0o755); err != nil && err != unix.EEXIST {
 			return err
 		}
 		return unix.Rmdir(path)

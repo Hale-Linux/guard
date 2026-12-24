@@ -287,11 +287,12 @@ struct spelling {
 static long spell_name(__u32 round, struct spelling *s)
 {
 	const struct dentry *at = s->at, *up = PEEK(at, d_parent);
+	bool alone = at == up && at != s->top; /* what is in memory only has a name and no place */
 
 	(void)round;
 	if (!at)
 		return 1;
-	if (at == s->top || at == up) {
+	if (at == s->top) {
 		const struct mount *mount = s->mount, *above = mount ? PEEK(mount, mnt_parent) : NULL;
 
 		if (!above || above == mount)
@@ -314,7 +315,7 @@ static long spell_name(__u32 round, struct spelling *s)
 		return 1;
 	((char *)s->event)[begin] = '/';
 	bpf_probe_read_kernel((char *)s->event + begin + 1, len, PEEK(at, d_name.name));
-	return 0;
+	return alone;
 }
 
 /* Writes a path into an event, from its end to its beginning, across the places where file systems are

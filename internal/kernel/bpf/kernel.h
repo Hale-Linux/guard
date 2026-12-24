@@ -67,6 +67,7 @@ enum {
 #define BINFMTFS_MAGIC 0x42494e4d
 #define CONFIGFS_MAGIC 0x62656570
 #define DCACHE_DISCONNECTED 32
+#define SB_NOUSER (1U << 31)
 
 struct task_struct;
 struct cgroup;
@@ -94,7 +95,7 @@ struct qstr { __u32 len; const unsigned char *name; };
 
 struct super_block {
 	__u32 s_dev;
-	unsigned long s_magic;
+	unsigned long s_flags, s_magic;
 	struct dentry *s_root;
 	struct block_device *s_bdev;
 	char s_id[32];

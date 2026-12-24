@@ -166,12 +166,14 @@ static __noinline int judge(struct mark *mark, __u32 rule, __u32 act, const stru
 
 /* ---- files ---- */
 
-/* File systems that only look like files. */
+/* File systems that only look like files, and those that only the kernel uses: in one of these lie the
+ * descriptors of processes, which every program opens that starts others. */
 static __always_inline bool is_unreal(const struct inode *inode)
 {
 	unsigned long magic = inode->i_sb->s_magic;
 
-	return magic == PROC_SUPER_MAGIC || magic == SYSFS_MAGIC || magic == CGROUP2_SUPER_MAGIC || magic == SELINUX_MAGIC;
+	return magic == PROC_SUPER_MAGIC || magic == SYSFS_MAGIC || magic == CGROUP2_SUPER_MAGIC || magic == SELINUX_MAGIC ||
+	       (inode->i_sb->s_flags & SB_NOUSER);
 }
 
 /* The person's own data is what belongs to the person, wherever it lies, and what is in folders for
@@ -447,8 +449,9 @@ CHECK(task_kill, 4)
 {
 	struct task_struct *other = (struct task_struct *)ctx[0];
 	const struct cred *cred = other->real_cred;
+	__u64 rights = NUMBER((const void *)ctx[3]); /* the kernel's checker holds that the pointer itself is never NULL */
 
-	return ctx[2] && !ctx[3] && cred && !cred->euid.val ? deed(RULE_PROGRAMS, ACT_STOP, 0, other) : 0;
+	return ctx[2] && !rights && cred && !cred->euid.val ? deed(RULE_PROGRAMS, ACT_STOP, 0, other) : 0;
 }
 
 CHECK(bpf, 4)

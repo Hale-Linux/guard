@@ -41,18 +41,19 @@ ExecStart=/usr/bin/true
 NO_TYPES = "[Service]\nTemporaryFileSystem=/sys/kernel/btf\n"
 
 # name: kernel command line, files laid over, the mode it has to say (None: there is no guard to say one),
-# how long the login may take at most, in seconds after the start of the service manager
+# how many seconds after the first start of the guard the login has to be there at the latest. The guard may take
+# 8 of them, and 15 if it says nothing at all. The test machine is slow, a real one needs a part of the rest.
 CASES = {
-    "good": ("", {}, "watch", 60),
-    "enforce": ("", {"etc/hale/guard.json": '{"mode":"enforce"}'}, "enforce", 60),
-    "no-bpf": ("lsm=lockdown,yama,integrity,selinux,landlock", {"etc/hale/guard.json": '{"mode":"enforce"}'}, "watch", 60),
-    "off": ("hale.guard=off", {}, None, 60),
-    "no-types": ("", {f"{HERE}/hale-guard.service.d/test.conf": NO_TYPES}, "off", 60),
-    "settings": ("", {"etc/hale/guard.json": '{"mode":"enforce",,}'}, "watch", 60),
-    "crash": ("", {"usr/libexec/hale/hale-guard": "#!/usr/bin/bash\nkill -SEGV $$\n"}, None, 60),
-    "refuses": ("", {"usr/libexec/hale/hale-guard": "#!/usr/bin/bash\nexit 1\n"}, None, 60),
-    "hangs": ("", {"usr/libexec/hale/hale-guard": "#!/usr/bin/bash\nsleep 100000\n"}, None, 120),
-    "no-program": ("", {"usr/libexec/hale/hale-guard": ""}, None, 60),
+    "good": ("lockdown=integrity", {}, "watch", 20),  # as with Secure Boot
+    "enforce": ("", {"etc/hale/guard.json": '{"mode":"enforce"}'}, "enforce", 20),
+    "no-bpf": ("lsm=lockdown,yama,integrity,selinux,landlock", {"etc/hale/guard.json": '{"mode":"enforce"}'}, "watch", 20),
+    "off": ("hale.guard=off", {}, None, 20),
+    "no-types": ("", {f"{HERE}/hale-guard.service.d/test.conf": NO_TYPES}, "off", 20),
+    "settings": ("", {"etc/hale/guard.json": '{"mode":"enforce",,}'}, "watch", 20),
+    "crash": ("", {"usr/libexec/hale/hale-guard": "#!/usr/bin/bash\nkill -SEGV $$\n"}, None, 20),
+    "refuses": ("", {"usr/libexec/hale/hale-guard": "#!/usr/bin/bash\nexit 1\n"}, None, 20),
+    "hangs": ("", {"usr/libexec/hale/hale-guard": "#!/usr/bin/bash\nsleep 100000\n"}, None, 27),
+    "no-program": ("", {"usr/libexec/hale/hale-guard": ""}, None, 20),
 }
 
 
@@ -104,15 +105,23 @@ def try_one(name, tree, build):
 
         came = until("systemctl is-active login.service", lambda o: o == "active", 300)
         check("the login comes", came == "active", came)
-        took = m.run("systemctl show -P ActiveEnterTimestampMonotonic login.service; systemctl show -P UserspaceTimestampMonotonic", check=False).split()
-        seconds = (int(took[0]) - int(took[1])) / 1e6 if len(took) == 2 else 999
-        check(f"it takes no longer than {patience} s ({seconds:.0f} s)", seconds <= patience, seconds)
+        there = int(m.run("systemctl show -P ActiveEnterTimestampMonotonic login.service", check=False) or 0)
+        first = [json.loads(x) for x in m.run("journalctl -b _PID=1 -u hale-guard -o json --output-fields=MESSAGE --no-pager | cat", 60, check=False).splitlines() if x.startswith("{")]
+        begin = next((int(x["__MONOTONIC_TIMESTAMP"]) for x in first if x["MESSAGE"].startswith("Starting")), 0)
+        if begin:
+            seconds = (there - begin) / 1e6
+            check(f"the login is there {seconds:.0f} s after the start of the guard, {patience} at most", seconds <= patience, seconds)
+        else:
+            check("nobody started a guard", name == "off", first[:3])
         check("SELinux is in force", m.run("getenforce") == "Enforcing")
+        print("   ", m.run("cat /sys/kernel/security/lsm; echo; cat /sys/kernel/security/lockdown", check=False).replace("\n", " "))
         if mode:
-            raw = until("cat /run/hale/guard.json", lambda o: o.startswith("{"), 90)
+            raw = until("cat /run/hale/guard.json", lambda o: o.startswith("{"), 600)
             said = json.loads(raw) if raw.startswith("{") else {}
             check(f"the guard says {mode}", said.get("mode") == mode, raw[:300])
-            check("the service is ready", until("systemctl is-active hale-guard", lambda o: o == "active", 60) == "active")
+            ends = "inactive" if mode == "off" else "active"  # a guard that cannot work says so and goes
+            state = until("systemctl is-active hale-guard", lambda o: o == ends, 60)
+            check(f"the service is {ends}, without an error", state == ends and m.run("systemctl show -P Result hale-guard") == "success", state)
             check("nothing is missing", not said.get("without"), said.get("without"))
         if mode == "off":
             check("it says why", bool((said.get("problem") or {}).get("tr")), raw[:300])

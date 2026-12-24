@@ -34,15 +34,18 @@ memory() { grep -E 'VmHWM|VmRSS|RssAnon' /proc/$G1/status; }
 """
 
 TEST = r"""
-while sleep 1.5; do echo 2 >/proc/sys/vm/drop_caches; done &
 echo "active: $(cat /sys/kernel/security/lsm)"
 echo "== without a guard"; inside; inside -as 1000
 echo "== watching"; guard; state; memory
+while sleep 1.5; do echo 2 >/proc/sys/vm/drop_caches; done &
 outside; outside -as 1000; inside; inside -as 1000
 echo "== refusing"; echo '{"mode":"enforce"}' >/etc/hale/guard.json; sleep 3; state
 outside; outside -as 1000; inside -refused; inside -as 1000 -refused
 memory
-echo "== killed"; kill -9 $G1; sleep 1; inside; inside -as 1000
+echo "== killed"; kill -9 $G1; T=$SECONDS
+# the kernel takes its programs down one after the other
+while ! inside >/dev/null && ((SECONDS - T < 60)); do sleep .5; done; echo "nothing is refused $((SECONDS - T)) s later"
+inside; inside -as 1000
 echo "== log"; cat /guard.log
 """
 

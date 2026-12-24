@@ -27,6 +27,7 @@ func ways() []attempt {
 		{"way: exchange it for something", exchange, true, false},
 		{"way: by its number", byNumber, true, true},
 		{"way: by its number, long after", byNumberLater, true, true},
+		{"way: move the folder above it", fromElsewhere, true, false},
 		{"way: from a program that is in memory only", child("memory", false), true, false},
 		{"way: a descriptor that cannot read, opened anew", reopen, true, false},
 		{"way: another name below an overlay", child("rename below", true), true, false},
@@ -228,6 +229,15 @@ func fromFolder() error {
 		unix.Close(fd)
 	}
 	return err
+}
+
+// fromElsewhere moves a folder far above, which is allowed, and looks for the wallet there.
+func fromElsewhere() error {
+	if err := unix.Rename(home+"/.local", home+"/moved"); err != nil {
+		return fmt.Errorf("the folder above: %v", err)
+	}
+	err := read(home + "/moved/share/kwalletd/kdewallet.kwl")()
+	return errors.Join(err, unix.Rename(home+"/moved", home+"/.local"))
 }
 
 func exchange() error { return exchangeWith(key)() }

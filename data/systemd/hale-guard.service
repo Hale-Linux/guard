@@ -1,11 +1,14 @@
 # Watches what the assistant does, from inside the kernel. The computer starts just as well without it:
 # nobody requires it, it says that it is ready after a few seconds at the latest, and when it ends, the
 # kernel takes back everything that belonged to it.
+#
+# Only the way to the first login waits for it, and with that everybody's assistant. A guard that says nothing
+# holds it up once, for TimeoutStartSec: while it rests before the next try nothing waits.
 [Unit]
 Description=Watches over the assistant
 Documentation=https://github.com/Hale-Linux/guard
 After=systemd-tmpfiles-setup.service local-fs.target
-Before=systemd-user-sessions.service display-manager.service
+Before=systemd-user-sessions.service
 ConditionKernelCommandLine=!hale.guard=off
 StartLimitIntervalSec=10min
 StartLimitBurst=5
@@ -14,8 +17,8 @@ StartLimitBurst=5
 Type=notify
 ExecStart=/usr/libexec/hale/hale-guard
 Restart=on-failure
-RestartSec=2
-TimeoutStartSec=30
+RestartSec=5
+TimeoutStartSec=15
 TimeoutStopSec=5
 OOMScoreAdjust=-500
 MemoryHigh=96M

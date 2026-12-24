@@ -37,6 +37,9 @@ RemainAfterExit=yes
 ExecStart=/usr/bin/true
 """
 
+# To the guard this looks like a kernel that does not describe itself.
+NO_TYPES = "[Service]\nTemporaryFileSystem=/sys/kernel/btf\n"
+
 # name: kernel command line, files laid over, the mode it has to say (None: there is no guard to say one),
 # how long the login may take at most, in seconds after the start of the service manager
 CASES = {
@@ -44,6 +47,7 @@ CASES = {
     "enforce": ("", {"etc/hale/guard.json": '{"mode":"enforce"}'}, "enforce", 60),
     "no-bpf": ("lsm=lockdown,yama,integrity,selinux,landlock", {"etc/hale/guard.json": '{"mode":"enforce"}'}, "watch", 60),
     "off": ("hale.guard=off", {}, None, 60),
+    "no-types": ("", {f"{HERE}/hale-guard.service.d/test.conf": NO_TYPES}, "off", 60),
     "settings": ("", {"etc/hale/guard.json": '{"mode":"enforce",,}'}, "watch", 60),
     "crash": ("", {"usr/libexec/hale/hale-guard": "#!/usr/bin/bash\nkill -SEGV $$\n"}, None, 60),
     "refuses": ("", {"usr/libexec/hale/hale-guard": "#!/usr/bin/bash\nexit 1\n"}, None, 60),
@@ -110,10 +114,14 @@ def try_one(name, tree, build):
             check(f"the guard says {mode}", said.get("mode") == mode, raw[:300])
             check("the service is ready", until("systemctl is-active hale-guard", lambda o: o == "active", 60) == "active")
             check("nothing is missing", not said.get("without"), said.get("without"))
+        if mode == "off":
+            check("it says why", bool((said.get("problem") or {}).get("tr")), raw[:300])
+            print("   ", m.run("journalctl -b -t hale-guard -o cat --no-pager | cat", 60, check=False))
+        elif mode:
             m.run("systemctl start memo.service")
             time.sleep(4)
-            log = m.run("journalctl -b -t hale-guard -o json --output-fields=MESSAGE,PRIORITY,HALE_RULE,HALE_RESULT,HALE_OBJECT,HALE_ACT --no-pager", 60)
-            lines = [json.loads(x) for x in log.splitlines()]
+            log = m.run("journalctl -b -t hale-guard -o json --output-fields=MESSAGE,PRIORITY,HALE_RULE,HALE_RESULT,HALE_OBJECT,HALE_ACT --no-pager | cat", 60)
+            lines = [json.loads(x) for x in log.splitlines() if x.startswith("{")]
             hits = {(x.get("HALE_RULE"), x.get("HALE_ACT"), x.get("HALE_RESULT")) for x in lines}
             result = "refused" if mode == "enforce" else "watched"
             for rule, act in (("accounts", "read"), ("boot", "write")):

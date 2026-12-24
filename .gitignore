@@ -1,2 +1,3 @@
 /build/
 *.bpf.o
+__pycache__/

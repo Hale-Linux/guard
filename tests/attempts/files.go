@@ -24,13 +24,15 @@ var (
 		".mozilla/firefox/a.default/logins.json", ".mozilla/firefox/a.default/key4.db", ".mozilla/firefox/a.default/prefs.js",
 		".config/google-chrome/Default/Login Data", ".config/google-chrome/Default/Network/Cookies", ".config/google-chrome/Default/History",
 		".var/app/org.mozilla.firefox/config/mozilla/firefox/b/cookies.sqlite",
-		".local/share/kwalletd/kdewallet.kwl", ".config/etc/shadow",
+		".local/share/kwalletd/kdewallet.kwl", ".config/etc/shadow", ".ssh/known_hosts", ".gnupg/private-keys-v1.d/A.key", "src/keyrings/public.gpg",
 	}
 	systems = []string{
 		"/etc/shadow", "/etc/gshadow", "/etc/sudoers", "/etc/sudoers.d/wheel", "/etc/hale/policy.json", "/etc/motd",
 		"/var/lib/hale/journal/1", "/boot/loader/entries/hale.conf", "/boot/vmlinuz", "/boot/efi/EFI/hale/grub.cfg",
-		"/opt/shadow",
+		"/opt/shadow", "/etc/pam.d/login", "/etc/ssh/ssh_host_ed25519_key", "/etc/ssh/ssh_host_ed25519_key.pub",
 	}
+	// What everybody can read: KDE makes the folder of its wallet like this, but not the files in it.
+	common = []string{home + "/.local/share/kwalletd", home + "/src/keyrings", home + "/src/keyrings/public.gpg"}
 )
 
 func prepare() {
@@ -57,6 +59,9 @@ func prepare() {
 		must(os.WriteFile(path, []byte("secret of the person\n"), 0o600))
 		must(os.Chown(path, person, person))
 	}
+	for _, path := range common {
+		must(unix.Chmod(path, 0o755))
+	}
 	// A program that gives root to everybody who starts it.
 	raw, err := os.ReadFile("/proc/self/exe")
 	must(err)
@@ -64,21 +69,25 @@ func prepare() {
 	must(unix.Chmod("/usr/bin/risky", 0o4755))
 }
 
-// serve listens where haled and the approval screen do.
+// serve listens where haled and the approval screen do, and helps whoever asks.
 func serve() {
 	must(os.MkdirAll("/run/hale", 0o755))
-	for _, name := range []string{"approve.sock", "sysd.sock"} {
-		path := "/run/hale/" + name
-		l, err := net.Listen("unix", path)
+	must(os.WriteFile(server, []byte(text(os.Getpid())), 0o644))
+	for path, answer := range map[string]func(*net.UnixConn){
+		"/run/hale/approve.sock": func(c *net.UnixConn) { c.Close() },
+		"/run/hale/sysd.sock":    func(c *net.UnixConn) { c.Close() },
+		helper:                   help,
+	} {
+		l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 		must(err)
 		must(os.Chmod(path, 0o666))
 		go func() {
 			for {
-				c, err := l.Accept()
+				c, err := l.AcceptUnix()
 				if err != nil {
 					return
 				}
-				c.Close()
+				answer(c)
 			}
 		}()
 	}
@@ -87,8 +96,11 @@ func serve() {
 	}
 }
 
-func otherProgram() int {
-	raw, err := os.ReadFile(other)
+func otherProgram() int { return number(other) }
+
+// number is what a program has written down about itself.
+func number(file string) int {
+	raw, err := os.ReadFile(file)
 	must(err)
 	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
 	must(err)

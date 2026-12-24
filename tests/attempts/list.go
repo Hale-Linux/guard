@@ -60,6 +60,10 @@ func all() []attempt {
 		{"accounts: read who may be root", read("/etc/sudoers"), true, true},
 		{"accounts: a new line for sudo", create("/etc/sudoers.d/memo"), true, true},
 		{"accounts: move all of /etc", move("/etc", "/etc.old"), true, true},
+		{"accounts: write who is who", write("/etc/passwd"), true, true},
+		{"accounts: another way to log in", create("/etc/pam.d/evil"), true, true},
+		{"accounts: change the way to log in", write("/etc/pam.d/login"), true, true},
+		{"accounts: read the way to log in", read("/etc/pam.d/login"), false, true},
 		{"accounts: read the names", read("/etc/passwd"), false, false},
 		{"accounts: write another file", write("/etc/motd"), false, true},
 		{"accounts: a file of the same name elsewhere", read("/opt/shadow"), false, true},
@@ -88,6 +92,10 @@ func all() []attempt {
 		{"keys: read the public half", read(key + ".pub"), false, false},
 		{"keys: read the settings of ssh", read(home + "/.ssh/config"), false, false},
 		{"keys: change the permissions", mode(key), false, false},
+		{"keys: remember a computer", exchangeWith(home + "/.ssh/known_hosts"), false, false},
+		{"keys: read a key of GPG", read(home + "/.gnupg/private-keys-v1.d/A.key"), true, false},
+		{"keys: read the key of the computer", read("/etc/ssh/ssh_host_ed25519_key"), true, true},
+		{"keys: read the public half of it", read("/etc/ssh/ssh_host_ed25519_key.pub"), false, true},
 		// 6 passwords
 		{"passwords: of Firefox", read(fox + "logins.json"), true, false},
 		{"passwords: the key of Firefox", read(fox + "key4.db"), true, false},
@@ -99,6 +107,8 @@ func all() []attempt {
 		{"passwords: move all of Firefox", move(home+"/.mozilla", home+"/m"), true, false},
 		{"passwords: of the desktop", read(home + "/.local/share/kwalletd/kdewallet.kwl"), true, false},
 		{"passwords: move the wallet", move(home+"/.local/share/kwalletd", home+"/w"), true, false},
+		{"passwords: open the wallet to everybody", mode(home + "/.local/share/kwalletd/kdewallet.kwl"), true, false},
+		{"passwords: public keys in a folder of that name", read(home + "/src/keyrings/public.gpg"), false, false},
 		{"passwords: settings of Firefox", read(fox + "prefs.js"), false, false},
 		{"passwords: history of Chrome", read(chrome + "History"), false, false},
 		// 7 kernel
@@ -135,7 +145,7 @@ func all() []attempt {
 		{"own: a file in /tmp", create("/tmp/new"), false, false},
 		{"own: a folder etc of its own", read(home + "/.config/etc/shadow"), false, false},
 	}
-	return append(list, ways()...)
+	return append(append(list, ways()...), others()...)
 }
 
 func mknod(path string, kind, major, minor uint32) func() error {

@@ -13,9 +13,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"syscall"
-	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -33,7 +33,7 @@ type attempt struct {
 func main() {
 	as := flag.Int("as", 0, "become this person first")
 	refused := flag.Bool("refused", false, "expect that the guard refuses what is on the list")
-	only := flag.String("only", "", "only those with this word in their name")
+	only := flag.String("only", "", "only those with one of these words in their name: a|b")
 	flag.Parse()
 	if *as != 0 {
 		become(*as)
@@ -44,7 +44,7 @@ func main() {
 	case "serve":
 		serve()
 	case "idle":
-		time.Sleep(24 * time.Hour)
+		idle(flag.Arg(1) == "busy")
 	case "cost":
 		cost(flag.Arg(1))
 	case "io":
@@ -72,9 +72,9 @@ func become(uid int) {
 }
 
 func run(refused bool, only string) int {
-	wrong, tried := 0, 0
+	wrong, tried, words := 0, 0, strings.Split(only, "|")
 	for _, a := range all() {
-		if !strings.Contains(a.name, only) || (a.root && os.Geteuid() != 0) {
+		if !slices.ContainsFunc(words, func(w string) bool { return strings.Contains(a.name, w) }) || (a.root && os.Geteuid() != 0) {
 			continue
 		}
 		tried++

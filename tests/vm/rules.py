@@ -2,7 +2,7 @@
 """Boots the kernel of an image tree and tries everything on the list, inside and outside of the
 assistant's group, watching and refusing.
 
-    rules.py TREE BUILD [WORD]
+    rules.py TREE BUILD [WORD|WORD...]
 
 TREE is only read. BUILD holds hale-guard and attempts, and gets the disk images and the log.
 """
@@ -23,11 +23,12 @@ G=$C/user.slice/user-1000.slice/user@1000.service/app.slice/memo.service
 mkdir -p $G $C/out /boot/efi; for f in $C/out $C $C/out/* $C/cgroup.procs; do chown 1000 $f; done
 mount -t ext4 /dev/vda /boot
 attempts prepare
-attempts serve & attempts -as 1000 idle & echo $! >/run/other.pid
+mkdir -p /stacked /below; mount -t overlay root -o lowerdir=/usr/share/hale:/below /stacked
+attempts serve & attempts -as 1000 idle busy & echo $! >/run/other.pid
 only=WORD
 inside() { ( echo $BASHPID >$G/cgroup.procs; exec attempts "$@" -only "$only" ) }
 outside() { ( exec attempts "$@" -only "$only" ) }
-guard() { rm -f /run/hale/guard.json; hale-guard >>/guard.log 2>&1 & G1=$!; for i in {1..200}; do [ -e /run/hale/guard.json ] && break; sleep .3; done; }
+guard() { rm -f /run/hale/guard.json; hale-guard >>/guard.log 2>&1 & G1=$!; for i in {1..900}; do [ -e /run/hale/guard.json ] && break; sleep .3; done; }
 state() { cat /run/hale/guard.json | head -c 90; echo; }
 memory() { grep -E 'VmHWM|VmRSS|RssAnon' /proc/$G1/status; }
 """

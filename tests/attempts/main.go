@@ -4,6 +4,7 @@
 //
 //	attempts prepare               make the files, once, as root
 //	attempts serve                 what haled and the approval screen would be
+//	attempts cost LABEL            measure what the guard makes slower
 //	attempts [-as UID] [-refused] [-only WORD]   try, and say what does not fit
 package main
 
@@ -44,6 +45,8 @@ func main() {
 		serve()
 	case "idle":
 		time.Sleep(24 * time.Hour)
+	case "cost":
+		cost(flag.Arg(1))
 	case "io":
 		// The work of a program that was started for one attempt, see around.go.
 		os.Exit(around(flag.Args()[1:]))

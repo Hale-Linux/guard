@@ -38,7 +38,7 @@ def blank(png):
 
 
 class Machine:
-    def __init__(self, kernel, initrd, work, gpu="virtio", size=(1920, 1080), append="", memory=1024, cpus=2, extra=()):
+    def __init__(self, kernel, initrd, work, gpu="virtio", size=(1920, 1080), append="", memory=1024, cpus=2, extra=(), accel="tcg,thread=multi"):
         self.work = Path(work)
         self.work.mkdir(parents=True, exist_ok=True)
         self.log = self.work / "serial.log"
@@ -49,7 +49,7 @@ class Machine:
         options, line, _ = GPUS[gpu]
         fill = {"w": size[0], "h": size[1], "vbe": VBE.get(size, 0)}
         command = [
-            "qemu-system-x86_64", "-machine", "q35", "-accel", "tcg,thread=multi", "-cpu", "max", "-smp", str(cpus),
+            "qemu-system-x86_64", "-machine", "q35", "-accel", accel, "-cpu", "max", "-smp", str(cpus),
             "-m", str(memory), "-display", "none", "-no-reboot", "-nic", "none",
             "-serial", f"file:{self.log}", "-serial", f"unix:{shell},server=on,wait=off", "-qmp", f"unix:{control},server=on,wait=off",
             "-kernel", str(kernel), "-initrd", str(initrd),

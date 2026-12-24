@@ -42,6 +42,8 @@ enum {
 #define S_IFCHR 0020000
 #define S_ISUID 0004000
 #define S_ISGID 0002000
+#define S_IWGRP 00020
+#define S_IWOTH 00002
 #define S_ISVTX 0001000
 #define FMODE_READ 0x1
 #define FMODE_WRITE 0x2
@@ -54,6 +56,14 @@ enum {
 #define CGROUP2_SUPER_MAGIC 0x63677270
 #define SELINUX_MAGIC 0xf97cff8c
 #define TMPFS_MAGIC 0x01021994
+#define EFIVARFS_MAGIC 0xde5e81e4
+#define DEBUGFS_MAGIC 0x64626720
+#define TRACEFS_MAGIC 0x74726163
+#define SECURITYFS_MAGIC 0x73636673
+#define BPF_FS_MAGIC 0xcafe4a11
+#define BINFMTFS_MAGIC 0x42494e4d
+#define CONFIGFS_MAGIC 0x62656570
+#define DCACHE_DISCONNECTED 32
 
 struct task_struct;
 struct cgroup;
@@ -97,6 +107,7 @@ struct inode {
 };
 
 struct dentry {
+	__u32 d_flags;
 	struct dentry *d_parent;
 	struct qstr d_name;
 	struct inode *d_inode;

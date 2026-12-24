@@ -79,6 +79,55 @@ __noinline __u32 rule_of_device(__u64 entry, __u32 mode, __u32 rdev)
 	return tag_of((__u64)PEEK(ENTRY(entry), d_parent)) == TAG_BSG ? RULE_DISKS : RULE_NONE;
 }
 
+/* Files that are no files but a way to set the kernel, where only root can write: they come out of the
+ * computer's memory, and some of them run programs as root. */
+__noinline __u32 rule_of_setting(__u64 entry, __u32 act)
+{
+	const struct dentry *at = ENTRY(entry);
+	const struct inode *inode = PEEK(at, d_inode);
+	bool changes = act & ~ACT_READ;
+
+	if (!inode) /* about to be made: as the folder */
+		inode = PEEK(PEEK(at, d_parent), d_inode);
+	if (!inode || PEEK(inode, i_uid.val) || (PEEK(inode, i_mode) & (S_IWGRP | S_IWOTH)))
+		return RULE_NONE;
+	switch ((__u32)PEEK(PEEK(at, d_sb), s_magic)) {
+	case EFIVARFS_MAGIC: /* what the computer starts */
+		return changes ? RULE_BOOT : RULE_NONE;
+	case SYSFS_MAGIC:
+	case DEBUGFS_MAGIC:
+	case TRACEFS_MAGIC:
+	case SECURITYFS_MAGIC:
+	case SELINUX_MAGIC:
+	case BPF_FS_MAGIC:
+	case BINFMTFS_MAGIC:
+	case CONFIGFS_MAGIC:
+		return changes ? RULE_KERNEL : RULE_NONE;
+	case PROC_SUPER_MAGIC:
+		break;
+	default:
+		return RULE_NONE;
+	}
+	for (int i = 0; i < 8; i++) {
+		const struct dentry *up = PEEK(at, d_parent);
+		char name[8] = {};
+
+		if (!up || up == at)
+			break;
+		if (PEEK(up, d_parent) != up) {
+			at = up;
+			continue;
+		}
+		bpf_probe_read_kernel_str(name, sizeof(name), PEEK(at, d_name.name));
+		if (name[0] >= '0' && name[0] <= '9') /* of a program, not of the kernel */
+			break;
+		if (changes)
+			return RULE_KERNEL;
+		return !__builtin_memcmp(name, "kcore\0\0", 8) ? RULE_DISKS : RULE_NONE;
+	}
+	return RULE_NONE;
+}
+
 /* One step of the way up. */
 struct step {
 	__u32 act;
@@ -152,6 +201,10 @@ __noinline __u32 rule_of(__u64 entry, __u32 act)
 		if (rule)
 			return rule;
 	}
+	__u32 setting = rule_of_setting(entry, act);
+
+	if (setting)
+		return setting;
 	s.self = tag_of(entry);
 	s.public = s.self == TAG_PUBLIC || is_public(entry);
 	s.tag = s.self;
@@ -171,8 +224,8 @@ __noinline __u32 rule_of(__u64 entry, __u32 act)
 		rule = decide(&s);
 		if (rule)
 			return rule;
-		if (at == up || !up)
-			break;
+		if (at == up || !up) /* who opens a file by its number leaves no name to look at */
+			return PEEK(at, d_flags) & DCACHE_DISCONNECTED ? RULE_DISKS : RULE_NONE;
 		s.grand = s.child;
 		s.child = s.tag;
 		s.tag = tag_of((__u64)up);

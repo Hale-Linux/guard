@@ -96,7 +96,9 @@ static __always_inline void add_words(struct event *e, const char *text)
 	e->object_at = n > 0 ? 0 : OBJECT_SIZE;
 }
 
-static __always_inline void send(struct event *e)
+/* A function of its own, so that the description of `struct event` gets into the compiled programs: the tests
+ * of the service read it. */
+static __noinline void send(struct event *e)
 {
 	const struct file *exe = file_of(bpf_get_current_task_btf());
 
@@ -306,6 +308,23 @@ CHECK(sb_kern_mount, 1)
 	}
 	return answer(verdict);
 }
+
+/* What is mounted over a folder takes its place. In namespaces of its own that concerns nobody else. */
+static __always_inline int on_mount(const struct path *at)
+{
+	const struct cred *cred;
+	__u32 rule;
+
+	ASSISTANT(mark);
+	cred = bpf_get_current_task_btf()->cred;
+	if (!cred || !cred->user_ns || cred->user_ns->level)
+		return 0;
+	rule = rule_of(NUMBER(at->dentry), ACT_MOVE);
+	return rule ? judge(mark, rule, ACT_MOUNT, at->mnt, at->dentry) : 0;
+}
+
+CHECK(sb_mount, 5) { return on_mount((const struct path *)ctx[1]); }
+CHECK(move_mount, 2) { return on_mount((const struct path *)ctx[1]); }
 
 /* ---- sockets ---- */
 

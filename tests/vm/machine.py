@@ -124,7 +124,8 @@ class Machine:
 
     def run(self, command, seconds=30, check=True):
         """Runs one line in the machine's shell and returns what it printed."""
-        self.shell.sendall(command.replace("\n", " ").encode() + b"\n")
+        # The end is only found at the beginning of a line, and not everything that prints ends one.
+        self.shell.sendall(command.replace("\n", " ").encode() + b"; (c=$?; echo; exit $c)\n")
         text, code = self._hear(b"shell: ", seconds)
         if check and code.strip() != "0":
             raise RuntimeError(f"{command}: ended with {code}\n{text}")

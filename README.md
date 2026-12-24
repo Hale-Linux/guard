@@ -84,7 +84,8 @@ fields:
 | `HALE_ADDRESS`, `HALE_PORT`, `HALE_PROTOCOL` | of a connection |
 | `HALE_COUNT`, `HALE_LOST` | how often, and how many were too many to be written down |
 
-Never written down: arguments of programs, contents of files, what goes over a connection. The path is
+Never written down: arguments of programs, contents of files, what goes over a connection. What the
+permissions of a file refuse is missing as well, the kernel asks the guard only after them. The path is
 bounded: 64 events a second for each kind in the kernel, then the same thing is one line in ten minutes, and
 at most 120 lines a minute.
 
@@ -93,7 +94,8 @@ for each rule how often it was touched.
 
 ## When something is wrong
 
-Nothing waits for the guard and nothing needs it. If the kernel does not take its programs it says so in
+Nothing needs the guard. Only the first login waits for it, 8 seconds at most, or 15 for a guard that says
+nothing at all. If the kernel does not take its programs it says so in
 `/run/hale/guard.json` and in the journal, and goes. When it ends, for whatever reason, the kernel removes
 everything that belonged to it. A kernel whose security module `bpf` is not active (`/sys/kernel/security/lsm`)
 can only watch; Fedora has it switched on.

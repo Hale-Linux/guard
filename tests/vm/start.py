@@ -44,7 +44,7 @@ NO_TYPES = "[Service]\nTemporaryFileSystem=/sys/kernel/btf\n"
 # how many seconds after the first start of the guard the login has to be there at the latest. The guard may take
 # 8 of them, and 15 if it says nothing at all. The test machine is slow, a real one needs a part of the rest.
 CASES = {
-    "good": ("lockdown=integrity", {}, "watch", 20),  # as with Secure Boot
+    "good": ("", {}, "watch", 20),
     "enforce": ("", {"etc/hale/guard.json": '{"mode":"enforce"}'}, "enforce", 20),
     "no-bpf": ("lsm=lockdown,yama,integrity,selinux,landlock", {"etc/hale/guard.json": '{"mode":"enforce"}'}, "watch", 20),
     "off": ("hale.guard=off", {}, None, 20),
@@ -92,7 +92,7 @@ def try_one(name, tree, build):
             wrong.append(what)
 
     print(f"{name}: {line or 'as usual'}", flush=True)
-    with Machine(Pack(tree).vmlinuz, work / "initrd", work, memory=2500, cpus=2, append=line) as m:
+    with Machine(Pack(tree).vmlinuz, work / "initrd", work, memory=2500, cpus=2, append=f"lockdown=integrity {line}") as m:  # as with Secure Boot
         m.shell_ready(400)
 
         def until(command, want, seconds):

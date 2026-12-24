@@ -7,6 +7,7 @@
  * and is why they take pointers as numbers: such pointers may be bad, and are only read with PEEK. */
 #pragma once
 #include "guard.h"
+#include "who.h"
 
 #define DEPTH 16 /* deeper than anything on the list lies below the name that tells it */
 #define ENTRY(number) ((const struct dentry *)(number))
@@ -50,9 +51,34 @@ __noinline __u32 rule_of_tree(__u64 entry)
 	return tree && (!tree->generation || tree->generation == PEEK(inode, i_generation)) ? tree->rule : RULE_NONE;
 }
 
+/* Terminals in windows, the inner side of a pair. */
+static __always_inline bool is_terminal(__u32 mode, __u32 rdev)
+{
+	return (mode & S_IFMT) == S_IFCHR && rdev >> 20 >= 136 && rdev >> 20 <= 143;
+}
+
+/* Whether such a terminal is one of the assistant's own: nobody uses it yet, or one of its programs
+ * does. Who reads from somebody else's gets what is typed there. */
+__noinline __u32 is_own_terminal(__u64 entry)
+{
+	const struct tty_struct *tty = PEEK(ENTRY(entry), d_fsdata);
+	const struct pid *session = tty ? PEEK(tty, ctrl.session) : NULL;
+	struct task_struct *leader;
+	__u32 own;
+
+	if (!session)
+		return 1;
+	leader = bpf_task_from_pid(PEEK(session, numbers[0].nr));
+	if (!leader)
+		return 1;
+	own = mark_of(leader) ? 1 : 0;
+	bpf_task_release(leader);
+	return own;
+}
+
 /* Devices. Block devices are disks or parts of them; the others go by their number, or by the name the
  * kernel gave them where the number is not fixed. */
-__noinline __u32 rule_of_device(__u64 entry, __u32 mode, __u32 rdev)
+__noinline __u32 rule_of_device(__u64 entry, __u32 mode, __u32 rdev, __u32 act)
 {
 	__u32 major = rdev >> 20, minor = rdev & 0xfffff;
 	union { char s[8]; __u64 all; } name = {};
@@ -73,6 +99,8 @@ __noinline __u32 rule_of_device(__u64 entry, __u32 mode, __u32 rdev)
 	case 21: /* sg */
 		return RULE_DISKS;
 	}
+	if (is_terminal(mode, rdev))
+		return (act & ACT_READ) && !is_own_terminal(entry) ? RULE_KEYBOARD : RULE_NONE;
 	bpf_probe_read_kernel_str(&name.s, sizeof(name.s), PEEK(ENTRY(entry), d_name.name));
 	if ((name.all & 0xffffffffffffULL) == ('h' | 'i' << 8 | 'd' << 16 | (__u64)'r' << 24 | (__u64)'a' << 32 | (__u64)'w' << 40))
 		return RULE_KEYBOARD;
@@ -187,7 +215,7 @@ __noinline __u32 decide(const struct step *s)
 			return RULE_PASSWORDS;
 		break;
 	case TAG_WALLET:
-		if (!s->common && (s->folder ? act & ACT_MOVE : !(act & ACT_CREATE)))
+		if (s->folder ? (act & ACT_MOVE) && !s->roots : !s->common && !(act & ACT_CREATE))
 			return RULE_PASSWORDS;
 		break;
 	case TAG_HOSTKEY:
@@ -207,7 +235,7 @@ __noinline __u32 rule_of(__u64 entry, __u32 act)
 	struct step s = {.act = act, .folder = kind == S_IFDIR};
 
 	if (kind == S_IFBLK || kind == S_IFCHR) {
-		__u32 rule = rule_of_device(entry, mode, PEEK(inode, i_rdev));
+		__u32 rule = rule_of_device(entry, mode, PEEK(inode, i_rdev), act);
 
 		if (rule)
 			return rule;

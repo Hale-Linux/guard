@@ -100,6 +100,8 @@ func TestWords(t *testing.T) {
 		{open("/home/x/.ssh/id", 0), "Not refused, only watched: /usr/bin/cat of the assistant wanted to read /home/x/.ssh/id (a private key).", journal.Notice},
 		{kernel.Event{Kind: kernel.List, Rule: rules.BPF, Verdict: kernel.Refused, Act: kernel.ActCall, Comm: "x"}, "Refused: x of the assistant wanted to use programs inside the kernel.", journal.Warning},
 		{kernel.Event{Kind: kernel.List, Rule: rules.Root, Verdict: kernel.Refused, Act: kernel.ActBecome, Program: "/tmp/x"}, "Refused: /tmp/x of the assistant wanted to use rights that nobody gave it.", journal.Critical},
+		{kernel.Event{Kind: kernel.List, Rule: rules.Programs, Verdict: kernel.Refused, Act: kernel.ActStop, Program: "/usr/bin/kill", Object: "/usr/libexec/hale/haled"},
+			"Refused: /usr/bin/kill of the assistant wanted to stop or signal /usr/libexec/hale/haled (not a program of its own).", journal.Warning},
 		{kernel.Event{Kind: kernel.Start, Program: "/usr/bin/ls", Object: "/usr/bin/ls"}, "The assistant started /usr/bin/ls.", journal.Info},
 		{kernel.Event{Kind: kernel.Start, Program: "./x.sh", Object: "/usr/bin/bash"}, "The assistant started ./x.sh (/usr/bin/bash).", journal.Info},
 		{kernel.Event{Kind: kernel.Connect, Program: "/usr/bin/curl", Number: 6, Address: netip.MustParseAddrPort("[2001:db8::1]:443")}, "/usr/bin/curl of the assistant connected to [2001:db8::1]:443 (tcp).", journal.Info},
@@ -116,7 +118,7 @@ func TestWords(t *testing.T) {
 	}
 	// Every rule and every deed has words of its own.
 	for _, r := range rules.All {
-		for a := kernel.ActRead; a <= kernel.ActBecome; a <<= 1 {
+		for a := kernel.ActRead; a <= kernel.ActStop; a <<= 1 {
 			s := Sentence(Line{Event: kernel.Event{Kind: kernel.List, Rule: r.Number, Act: a}, Count: 1})
 			if strings.Contains(s, "touch") || strings.Contains(s, "unknown") || strings.Contains(s, "  ") {
 				t.Errorf("%s, %d: %s", r.ID, a, s)

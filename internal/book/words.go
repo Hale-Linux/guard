@@ -29,6 +29,7 @@ var deeds = []struct {
 	{kernel.ActAttach, "reach into", "attach"},
 	{kernel.ActCall, "use", "call"},
 	{kernel.ActBecome, "gain", "become"},
+	{kernel.ActStop, "stop or signal", "stop"},
 }
 
 func deed(a kernel.Act) (tried, name string) {

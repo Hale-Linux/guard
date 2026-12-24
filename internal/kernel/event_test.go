@@ -190,7 +190,7 @@ func TestSameNumbers(t *testing.T) {
 			"KIND_DRIVER": uint64(Driver), "KIND_LIST": uint64(List), "KINDS": uint64(kinds)},
 		"act": {"ACT_READ": uint64(ActRead), "ACT_WRITE": uint64(ActWrite), "ACT_CREATE": uint64(ActCreate), "ACT_REMOVE": uint64(ActRemove),
 			"ACT_MOVE": uint64(ActMove), "ACT_MODE": uint64(ActMode), "ACT_CONNECT": uint64(ActConnect), "ACT_MOUNT": uint64(ActMount),
-			"ACT_LOAD": uint64(ActLoad), "ACT_ATTACH": uint64(ActAttach), "ACT_CALL": uint64(ActCall), "ACT_BECOME": uint64(ActBecome)},
+			"ACT_LOAD": uint64(ActLoad), "ACT_ATTACH": uint64(ActAttach), "ACT_CALL": uint64(ActCall), "ACT_BECOME": uint64(ActBecome), "ACT_STOP": uint64(ActStop)},
 		"verdict": {"SEEN": uint64(Seen), "REFUSED": uint64(Refused), "EXCEPTED": uint64(Excepted)},
 		"rule": {"RULE_NONE": 0, "RULE_DISKS": uint64(rules.Disks), "RULE_BOOT": uint64(rules.Boot), "RULE_ACCOUNTS": uint64(rules.Accounts),
 			"RULE_HALE": uint64(rules.Hale), "RULE_KEYS": uint64(rules.Keys), "RULE_PASSWORDS": uint64(rules.Passwords), "RULE_KERNEL": uint64(rules.Kernel),

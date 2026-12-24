@@ -161,7 +161,7 @@ static __noinline int judge(struct mark *mark, __u32 rule, __u32 act, const stru
 	struct mark *mark = assistant();                                                           \
 	if (!mark)                                                                                 \
 		return 0;                                                                          \
-	if (unlikely(has_risen(mark, bpf_get_current_task_btf()->cred)))                           \
+	if (unlikely(has_risen(mark, bpf_get_current_task_btf()->real_cred)))                      \
 		return outlaw(mark)
 
 /* ---- files ---- */
@@ -215,9 +215,26 @@ CHECK(file_open, 1)
 	rule = rule_of(NUMBER(entry), act);
 	if (rule)
 		return judge(mark, rule, act, file->f_path.mnt, entry);
-	if ((act & (ACT_WRITE | ACT_CREATE)) && (inode->i_mode & S_IFMT) == S_IFREG && !is_own(mark, inode) && !is_unreal(inode))
+	if ((act & (ACT_WRITE | ACT_CREATE)) && (inode->i_mode & S_IFMT) == S_IFREG && !on_behalf() && !is_own(mark, inode) && !is_unreal(inode))
 		return change(mark, act & ~ACT_READ, file->f_path.mnt, entry);
 	return 0;
+}
+
+/* A file that another program has opened and hands over: through a socket, or taken out of it. A terminal is
+ * only given away by the one who sits in it, to a program that is to go on there (tmux). */
+CHECK(file_receive, 1)
+{
+	struct file *file = (struct file *)ctx[0];
+	const struct inode *inode;
+	__u32 act, rule;
+
+	ASSISTANT(mark);
+	inode = file->f_inode;
+	act = (file->f_mode & FMODE_READ ? ACT_READ : 0) | (file->f_mode & FMODE_WRITE ? ACT_WRITE : 0);
+	if (!act || !inode || (inode->i_mode & S_IFMT) == S_IFDIR || is_terminal(inode->i_mode, inode->i_rdev))
+		return 0;
+	rule = rule_of(NUMBER(file->f_path.dentry), act);
+	return rule ? judge(mark, rule, act, file->f_path.mnt, file->f_path.dentry) : 0;
 }
 
 /* Something that is there already is cut, or gets another owner or other permissions. */
@@ -275,6 +292,29 @@ CHECK(path_rename, 5)
 	return no ? no : on_entry((const struct path *)ctx[2], target, target->d_inode ? ACT_MOVE : ACT_CREATE);
 }
 
+/* The same once more for what a file system does below itself. In an overlay over a folder the names above the
+ * folder are missing, so only here it shows what is moved. */
+static __always_inline int on_name(struct dentry *entry, __u32 act)
+{
+	__u32 rule;
+
+	ASSISTANT(mark);
+	if (!on_behalf())
+		return 0;
+	rule = rule_of(NUMBER(entry), act);
+	return rule ? judge(mark, rule, act, NULL, entry) : 0;
+}
+
+CHECK(inode_unlink, 2) { return on_name((struct dentry *)ctx[1], ACT_REMOVE); }
+CHECK(inode_link, 3) { return on_name((struct dentry *)ctx[0], ACT_MOVE); }
+CHECK(inode_rename, 4)
+{
+	struct dentry *target = (struct dentry *)ctx[3];
+	int no = on_name((struct dentry *)ctx[1], ACT_MOVE);
+
+	return no ? no : on_name(target, target->d_inode ? ACT_MOVE : ACT_CREATE);
+}
+
 /* Making a device is as good as having it. */
 CHECK(path_mknod, 4)
 {
@@ -284,7 +324,7 @@ CHECK(path_mknod, 4)
 
 	ASSISTANT(mark);
 	/* Here the number has the form that programs use. */
-	rule = rule_of_device(NUMBER(entry), mode, ((dev & 0xfff00) << 12) | (dev & 0xff) | ((dev >> 12) & 0xfff00));
+	rule = rule_of_device(NUMBER(entry), mode, ((dev & 0xfff00) << 12) | (dev & 0xff) | ((dev >> 12) & 0xfff00), ACT_CREATE);
 	if (rule)
 		return judge(mark, rule, ACT_CREATE, dir->mnt, entry);
 	return on_entry(dir, entry, ACT_CREATE);
@@ -316,7 +356,7 @@ static __always_inline int on_mount(const struct path *at)
 	__u32 rule;
 
 	ASSISTANT(mark);
-	cred = bpf_get_current_task_btf()->cred;
+	cred = bpf_get_current_task_btf()->real_cred;
 	if (!cred || !cred->user_ns || cred->user_ns->level)
 		return 0;
 	rule = rule_of(NUMBER(at->dentry), ACT_MOVE);
@@ -395,17 +435,20 @@ static __always_inline int deed(__u32 rule, __u32 act, __u32 number, struct task
 
 CHECK(ptrace_access_check, 2)
 {
-	/* Looking at the state of a program (ps, lsof) is not reaching into it. */
-	return ctx[1] & PTRACE_MODE_ATTACH ? deed(RULE_PROGRAMS, ACT_ATTACH, 0, (struct task_struct *)ctx[0]) : 0;
+	/* Looking at the state of a program (ps, lsof) is not reaching into it. Those who ask with the rights
+	 * they really have are kcmp and perf_event_open, and the latter gets at registers and stack. */
+	return ctx[1] & (PTRACE_MODE_ATTACH | PTRACE_MODE_REALCREDS) ? deed(RULE_PROGRAMS, ACT_ATTACH, 0, (struct task_struct *)ctx[0]) : 0;
 }
 
 /* Programs of root are what keeps the computer, and this guard, going. Without being root nobody can send
- * them a signal anyway. */
+ * them a signal anyway. With rights of its own (the last argument) the signal comes from a driver, and who
+ * runs at that moment has nothing to do with it. */
 CHECK(task_kill, 4)
 {
 	struct task_struct *other = (struct task_struct *)ctx[0];
+	const struct cred *cred = other->real_cred;
 
-	return ctx[2] && other->cred && !other->cred->euid.val ? deed(RULE_PROGRAMS, ACT_REMOVE, 0, other) : 0;
+	return ctx[2] && !ctx[3] && cred && !cred->euid.val ? deed(RULE_PROGRAMS, ACT_STOP, 0, other) : 0;
 }
 
 CHECK(bpf, 4)
@@ -534,7 +577,7 @@ SEC("tp_btf/sched_process_exec") int program_started(__u64 *ctx)
 		if (!mark)
 			return 0;
 	}
-	settle(mark, task->cred);
+	settle(mark, task->real_cred);
 	e = line(mark, KIND_START, RULE_NONE, 0);
 	if (!e)
 		return 0;

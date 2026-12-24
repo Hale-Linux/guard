@@ -51,6 +51,7 @@ enum {
 #define FMODE_WRITE 0x2
 #define FMODE_CREATED 0x100000
 #define PTRACE_MODE_ATTACH 0x02
+#define PTRACE_MODE_REALCREDS 0x10
 #define AF_INET 2
 #define AF_INET6 10
 #define PROC_SUPER_MAGIC 0x9fa0
@@ -114,6 +115,7 @@ struct dentry {
 	struct qstr d_name;
 	struct inode *d_inode;
 	struct super_block *d_sb;
+	void *d_fsdata; /* of a terminal in /dev/pts: its tty_struct */
 };
 
 struct vfsmount { struct dentry *mnt_root; };
@@ -133,10 +135,14 @@ struct mm_struct { struct file *exe_file; };
 struct task_struct {
 	int pid, tgid;
 	struct mm_struct *mm;
-	const struct cred *cred;
+	const struct cred *real_cred, *cred; /* what it has, and what it uses at this moment */
 	struct css_set *cgroups;
 	char comm[16];
 };
+
+struct upid { int nr; };
+struct pid { struct upid numbers[1]; };
+struct tty_struct { struct { struct pid *session; } ctrl; };
 
 struct linux_binprm { struct file *file; struct cred *cred; const char *filename; };
 struct sock { __u16 sk_protocol; };
@@ -144,6 +150,9 @@ struct socket { struct sock *sk; };
 struct bpf_iter__task { struct bpf_iter_meta *meta; struct task_struct *task; };
 
 #pragma clang attribute pop
+
+extern struct task_struct *bpf_task_from_pid(int pid) SEC(".ksyms");
+extern void bpf_task_release(struct task_struct *task) SEC(".ksyms");
 
 /* Reads one field through a pointer the kernel does not vouch for. A bad pointer gives zeros. */
 #define PEEK(from, field)                                                                          \

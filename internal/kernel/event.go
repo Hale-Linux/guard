@@ -43,6 +43,7 @@ const (
 	ActAttach
 	ActCall
 	ActBecome
+	ActStop
 )
 
 // Verdict is what came of it.

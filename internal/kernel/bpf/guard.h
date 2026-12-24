@@ -45,6 +45,7 @@ enum act {
 	ACT_ATTACH = 1 << 9,
 	ACT_CALL = 1 << 10,
 	ACT_BECOME = 1 << 11,
+	ACT_STOP = 1 << 12,
 };
 
 enum verdict {

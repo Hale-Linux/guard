@@ -16,6 +16,16 @@ static __always_inline struct mark *assistant(void)
 	return mark_of(bpf_get_current_task_btf());
 }
 
+/* Whether a file system does something for it on another file system, with the rights of whoever mounted it.
+ * Under the whole system of Hale lies such a file system (composefs, which is an overlay), so this happens
+ * whenever a program is started. The rights that a task has are in real_cred all the time. */
+static __always_inline bool on_behalf(void)
+{
+	struct task_struct *task = bpf_get_current_task_btf();
+
+	return task->cred != task->real_cred;
+}
+
 /* Looks at the names of a group and of those above it. A group begins with its own cgroup_subsys_state,
  * whose parent is that of the group above. */
 __noinline __u32 named_memo(__u64 number)
@@ -66,7 +76,7 @@ static __always_inline __u64 caps_of(const struct cred *cred)
 
 static __always_inline void recognise(struct task_struct *task)
 {
-	const struct cred *cred = task->cred;
+	const struct cred *cred = task->real_cred;
 	struct mark mark = {};
 
 	if (!cred)

@@ -1,0 +1,52 @@
+# Watches what the assistant does, from inside the kernel. The computer starts just as well without it:
+# nobody requires it, it says that it is ready after a few seconds at the latest, and when it ends, the
+# kernel takes back everything that belonged to it.
+[Unit]
+Description=Watches over the assistant
+Documentation=https://github.com/Hale-Linux/guard
+After=systemd-tmpfiles-setup.service local-fs.target
+Before=systemd-user-sessions.service display-manager.service
+ConditionKernelCommandLine=!hale.guard=off
+StartLimitIntervalSec=10min
+StartLimitBurst=5
+
+[Service]
+Type=notify
+ExecStart=/usr/libexec/hale/hale-guard
+Restart=on-failure
+RestartSec=2
+TimeoutStartSec=30
+TimeoutStopSec=5
+OOMScoreAdjust=-500
+MemoryHigh=96M
+MemoryMax=192M
+UMask=0077
+
+ConfigurationDirectory=hale
+ConfigurationDirectoryMode=0755
+ProtectSystem=strict
+ReadWritePaths=-/run/hale
+ReadOnlyPaths=/etc/hale
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service bpf perf_event_open
+# To load programs into the kernel, and to see where /boot lies, which may be closed to others.
+CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_DAC_READ_SEARCH
+
+[Install]
+WantedBy=multi-user.target

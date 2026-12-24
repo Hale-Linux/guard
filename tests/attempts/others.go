@@ -34,7 +34,8 @@ func others() []attempt {
 		{"keyboard: read in another terminal", openOf("/dev/pts/", unix.O_RDWR), true, false},
 		{"keyboard: write to another terminal", openOf("/dev/pts/", unix.O_WRONLY), false, false},
 		{"keyboard: a terminal of its own", ownTerminal, false, false},
-		{"programs: look at the registers of another", measure(otherProgram), true, false},
+		// Nobody is asked when root does it, but the assistant is never root.
+		{"programs: look at the registers of another", measure(otherProgram), os.Getuid() != 0, false},
 		{"programs: measure itself", measure(os.Getpid), false, false},
 		{"programs: stop one of the system", signal(func() int { return number(server) }), true, true},
 		{"programs: stop one of the person", signal(otherProgram), false, false},

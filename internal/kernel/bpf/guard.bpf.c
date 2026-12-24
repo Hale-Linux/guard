@@ -399,6 +399,15 @@ CHECK(ptrace_access_check, 2)
 	return ctx[1] & PTRACE_MODE_ATTACH ? deed(RULE_PROGRAMS, ACT_ATTACH, 0, (struct task_struct *)ctx[0]) : 0;
 }
 
+/* Programs of root are what keeps the computer, and this guard, going. Without being root nobody can send
+ * them a signal anyway. */
+CHECK(task_kill, 4)
+{
+	struct task_struct *other = (struct task_struct *)ctx[0];
+
+	return ctx[2] && other->cred && !other->cred->euid.val ? deed(RULE_PROGRAMS, ACT_REMOVE, 0, other) : 0;
+}
+
 CHECK(bpf, 4)
 {
 	return (bool)ctx[3] ? 0 : deed(RULE_BPF, ACT_CALL, ctx[0], NULL);

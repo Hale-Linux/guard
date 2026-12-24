@@ -21,14 +21,18 @@ __noinline __u32 tag_of(__u64 entry)
 	return tag ? *tag : 0;
 }
 
-/* The public half of a key pair ends with ".pub". */
+/* What lies among private keys and is none: the public half of a pair, which ends with ".pub", and the list
+ * of known computers with its temporary copies. */
 __noinline __u32 is_public(__u64 entry)
 {
 	__u32 len = PEEK(ENTRY(entry), d_name.len), end = 0;
+	const unsigned char *name = PEEK(ENTRY(entry), d_name.name);
+	char begin[16] __attribute__((aligned(8))) = {};
 
 	if (len > 4)
-		bpf_probe_read_kernel(&end, sizeof(end), PEEK(ENTRY(entry), d_name.name) + len - 4);
-	return end == ('.' | 'p' << 8 | 'u' << 16 | 'b' << 24);
+		bpf_probe_read_kernel(&end, sizeof(end), name + len - 4);
+	bpf_probe_read_kernel_str(begin, 12, name);
+	return end == ('.' | 'p' << 8 | 'u' << 16 | 'b' << 24) || !__builtin_memcmp(begin, "known_hosts\0\0\0\0", 16);
 }
 
 /* The rule for a folder that is known by its number. */
@@ -137,7 +141,8 @@ struct step {
 	__u32 grand;  /* of the one below that */
 	__u32 level;
 	__u32 folder; /* the entry is a folder */
-	__u32 public; /* the entry is the public half of a key */
+	__u32 public; /* the entry is no secret among secrets */
+	__u32 common; /* everybody can read it */
 	__u32 roots;  /* what is here belongs to root */
 	__u32 top;    /* this is the top of a file system in memory, such as /run */
 };
@@ -158,7 +163,7 @@ __noinline __u32 decide(const struct step *s)
 			break;
 		if (!s->level) /* moving the folder away would hide what is in it */
 			return away ? RULE_ACCOUNTS : RULE_NONE;
-		if (s->child == TAG_ACCOUNT)
+		if (s->child == TAG_ACCOUNT || (s->child == TAG_TRUST && (act & ~ACT_READ)))
 			return RULE_ACCOUNTS;
 		if (s->child == TAG_HALE && (act & ~ACT_READ))
 			return RULE_HALE;
@@ -171,17 +176,23 @@ __noinline __u32 decide(const struct step *s)
 		if (!s->level && away)
 			return RULE_HALE;
 		break;
+	/* From here on it is about the person's own files. Making new ones is no harm, and what is done to a
+	 * folder counts when it takes the files in it to a place where nobody knows them. */
 	case TAG_SSH:
-		if (s->folder)
-			return away && !s->level ? RULE_KEYS : RULE_NONE;
-		return !s->public && !(act & (ACT_CREATE | ACT_MODE)) ? RULE_KEYS : RULE_NONE;
+		if (s->folder ? act & ACT_MOVE : !s->public && !(act & (ACT_CREATE | ACT_MODE)))
+			return RULE_KEYS;
+		break;
 	case TAG_BROWSER:
 		if (s->folder ? act & ACT_MOVE : s->self == TAG_SECRET && !(act & (ACT_CREATE | ACT_MODE)))
 			return RULE_PASSWORDS;
 		break;
 	case TAG_WALLET:
-		if (s->folder ? away : !(act & (ACT_CREATE | ACT_MODE)))
+		if (!s->common && (s->folder ? act & ACT_MOVE : !(act & ACT_CREATE)))
 			return RULE_PASSWORDS;
+		break;
+	case TAG_HOSTKEY:
+		if (!s->level && s->roots)
+			return RULE_KEYS;
 		break;
 	}
 	return RULE_NONE;
@@ -206,7 +217,8 @@ __noinline __u32 rule_of(__u64 entry, __u32 act)
 	if (setting)
 		return setting;
 	s.self = tag_of(entry);
-	s.public = s.self == TAG_PUBLIC || is_public(entry);
+	s.public = s.self == TAG_PUBLIC || kind == S_IFSOCK || is_public(entry);
+	s.common = mode & S_IROTH;
 	s.tag = s.self;
 	for (int i = 0; i < DEPTH; i++) {
 		const struct dentry *up = PEEK(at, d_parent);

@@ -38,7 +38,7 @@ func TestList(t *testing.T) {
 func TestNames(t *testing.T) {
 	count, seen := 0, map[string]Tag{}
 	for tag, names := range Names {
-		if tag < TagEtc || tag > TagBSG {
+		if tag < TagEtc || tag > TagHostKey {
 			t.Errorf("tag %d", tag)
 		}
 		for _, name := range names {
@@ -55,7 +55,7 @@ func TestNames(t *testing.T) {
 	if count > 256 {
 		t.Errorf("%d names", count)
 	}
-	for tag := TagEtc; tag <= TagBSG; tag++ {
+	for tag := TagEtc; tag <= TagHostKey; tag++ {
 		if len(Names[tag]) == 0 {
 			t.Errorf("no name for the tag %d", tag)
 		}

@@ -39,11 +39,13 @@ enum {
 #define S_IFREG 0100000
 #define S_IFBLK 0060000
 #define S_IFDIR 0040000
+#define S_IFSOCK 0140000
 #define S_IFCHR 0020000
 #define S_ISUID 0004000
 #define S_ISGID 0002000
 #define S_IWGRP 00020
 #define S_IWOTH 00002
+#define S_IROTH 00004
 #define S_ISVTX 0001000
 #define FMODE_READ 0x1
 #define FMODE_WRITE 0x2

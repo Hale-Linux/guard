@@ -21,10 +21,10 @@ enum rule {
 	RULE_BOOT,	/* what starts the computer */
 	RULE_ACCOUNTS,	/* passwords of accounts, and who may become root */
 	RULE_HALE,	/* what Hale has decided and written down, and the way to approve something */
-	RULE_KEYS,	/* private ssh keys */
+	RULE_KEYS,	/* private keys */
 	RULE_PASSWORDS, /* passwords and sessions that browsers and wallets keep */
 	RULE_KERNEL,	/* loading code into the kernel */
-	RULE_PROGRAMS,	/* reaching into other programs */
+	RULE_PROGRAMS,	/* reaching into other programs, and stopping those of the system */
 	RULE_KEYBOARD,	/* listening to the keyboard, or typing */
 	RULE_BPF,	/* the system call this guard is made of */
 	RULE_ROOT,	/* rights that nobody gave it */
@@ -61,12 +61,14 @@ enum tag {
 	TAG_HALE,
 	TAG_ACCOUNT,	 /* shadow, sudoers and their kind, in etc */
 	TAG_APPROVE,	 /* the socket of the approval screen, in /run/hale */
-	TAG_SSH,	 /* a folder in which every file is a key ... */
+	TAG_SSH,	 /* a folder in which every file is a private key ... */
 	TAG_PUBLIC,	 /* ... but these */
 	TAG_BROWSER,	 /* the folder of a browser, in which ... */
 	TAG_SECRET,	 /* ... these files hold passwords or sessions */
-	TAG_WALLET,	 /* a folder in which every file holds passwords */
+	TAG_WALLET,	 /* a folder in which every file that not everybody can read holds passwords */
 	TAG_BSG,	 /* /dev/bsg: disks as raw devices, once more */
+	TAG_TRUST,	 /* who is who and who may do what, in etc: open to read, not to change */
+	TAG_HOSTKEY,	 /* the private keys of the computer itself */
 };
 
 #define PROGRAM_SIZE 256 /* powers of two */

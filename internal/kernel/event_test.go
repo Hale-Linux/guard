@@ -198,7 +198,8 @@ func TestSameNumbers(t *testing.T) {
 			"RULES": uint64(len(rules.All) + 1)},
 		"tag": {"TAG_ETC": uint64(rules.TagEtc), "TAG_VAR": uint64(rules.TagVar), "TAG_LIB": uint64(rules.TagLib), "TAG_HALE": uint64(rules.TagHale),
 			"TAG_ACCOUNT": uint64(rules.TagAccount), "TAG_APPROVE": uint64(rules.TagApprove), "TAG_SSH": uint64(rules.TagSSH), "TAG_PUBLIC": uint64(rules.TagPublic),
-			"TAG_BROWSER": uint64(rules.TagBrowser), "TAG_SECRET": uint64(rules.TagSecret), "TAG_WALLET": uint64(rules.TagWallet), "TAG_BSG": uint64(rules.TagBSG)},
+			"TAG_BROWSER": uint64(rules.TagBrowser), "TAG_SECRET": uint64(rules.TagSecret), "TAG_WALLET": uint64(rules.TagWallet), "TAG_BSG": uint64(rules.TagBSG),
+			"TAG_TRUST": uint64(rules.TagTrust), "TAG_HOSTKEY": uint64(rules.TagHostKey)},
 	} {
 		got := constants(t, enum)
 		if len(got) != len(want) {

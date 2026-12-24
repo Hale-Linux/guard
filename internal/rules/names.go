@@ -18,6 +18,8 @@ const (
 	TagSecret
 	TagWallet
 	TagBSG
+	TagTrust
+	TagHostKey
 )
 
 // Names are the names with a meaning. A name counts only in its place: `shadow`
@@ -31,14 +33,15 @@ var Names = map[Tag][]string{
 	TagHale:    {"hale"},
 	TagApprove: {"approve.sock"},
 	TagAccount: {"shadow", "shadow-", "gshadow", "gshadow-", "shadow.lock", "gshadow.lock", "nshadow", "sudoers", "sudoers.d", "sudoers.tmp"},
+	TagTrust:   {"passwd", "passwd-", "group", "group-", "subuid", "subgid", "pam.d", "polkit-1", "security", "sudo.conf"},
 	TagBSG:     {"bsg"},
 
-	// Every file in it is taken for a private key but these and *.pub.
-	TagSSH: {".ssh"},
-	TagPublic: {"config", "config.d", "known_hosts", "known_hosts.old", "authorized_keys", "allowed_signers", "allowed_signers.d", "environment", "rc",
-		"agent", "agent.env", "control", "sockets"},
+	// Every file in it is taken for a private key but these, *.pub, known_hosts* and sockets.
+	TagSSH:     {".ssh", "private-keys-v1.d"},
+	TagPublic:  {"config", "authorized_keys", "authorized_keys2", "allowed_signers", "environment", "rc", "agent.env"},
+	TagHostKey: {"ssh_host_ed25519_key", "ssh_host_rsa_key", "ssh_host_ecdsa_key", "ssh_host_mldsa44_key", "ssh_host_mldsa65_key"},
 
-	// The folders browsers keep their profiles in, on their own and as Flatpaks.
+	// The folders in which browsers keep their profiles, on their own and as Flatpaks.
 	TagBrowser: {
 		".mozilla", "mozilla", "firefox", "org.mozilla.firefox", ".librewolf", "librewolf", "io.gitlab.librewolf-community",
 		".waterfox", "net.waterfox.waterfox", ".zen", "app.zen_browser.zen", ".floorp", "one.ablaze.floorp", ".thunderbird", "thunderbird",
@@ -54,6 +57,7 @@ var Names = map[Tag][]string{
 		"Login Data", "Login Data-journal", "Login Data For Account", "Login Data For Account-journal", "Cookies", "Cookies-journal", "Web Data", "Web Data-journal",
 		"Local State", "autofillpasswords.db", "cookies.dat",
 	},
+	// KDE and GNOME. A folder of public keys can have the same name: there everybody can read the files.
 	TagWallet: {"kwalletd", "keyrings"},
 }
 
